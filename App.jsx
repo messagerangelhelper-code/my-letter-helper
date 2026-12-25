@@ -153,6 +153,11 @@ function SignBox({ letter, text, subject, values, profile, premium, goPremium, s
   return (
     <div className="callout">
       <strong>Send for e-signature</strong>
+      <ol className="small" style={{ paddingLeft: 18, margin: "6px 0" }}>
+        <li>We email them a private link to read and sign on their phone.</li>
+        <li>If you're signing too, you'll get your own link right after you send.</li>
+        <li>When everyone has signed, you each get the signed copy by email.</li>
+      </ol>
       <label className="label small" htmlFor="sign-email">{values.to || "Their"} email</label>
       <input id="sign-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <label className="small" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
