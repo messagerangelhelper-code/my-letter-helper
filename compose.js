@@ -50,6 +50,15 @@ export function compose(letter, values, profile, today = new Date()) {
   const paragraphs = letter.body(x, v).filter(Boolean);
   const dateText = today.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
+  if (letter.agreement) {
+    const parties = `This agreement is made on ${dateText} between ${x("name")}, ${x("address")}, and ${x("to")}, ${x("toAddress")}.`;
+    const numbered = paragraphs.map((p, i) => `${i + 1}. ${p}`);
+    const sign = `Signed:\n\n_____________________________   Date: __________\n${x("name")}\n\n_____________________________   Date: __________\n${x("to")}`;
+    const atext = [subject.toUpperCase(), parties, ...numbered, "This is the whole agreement. Any change must be in writing and agreed by both.", sign].join("\n\n");
+    const req = all.filter((f) => f.required && !f.skip).map((f) => f.id);
+    const left0 = req.filter((id) => { const raw = merged[id]; return raw === undefined || raw === null || String(raw).trim() === ""; });
+    return { subject: plain(subject), text: atext, missing: [...missing], left: left0 };
+  }
   const from = [x("name"), x("address"), v.phone ? x("phone") : null, v.email ? x("email") : null].filter(Boolean).join("\n");
   const to = [x("to"), x("toAddress")].join("\n");
   const text = [from, dateText, to, `Re: ${subject}`, "To whom it may concern:", ...paragraphs, `Sincerely,\n\n\n${x("name")}`].join("\n\n");

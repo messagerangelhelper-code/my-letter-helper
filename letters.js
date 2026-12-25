@@ -11,6 +11,7 @@ export const CATEGORIES = [
   { id: "shopping", name: "Refunds & cancelling", icon: "🛍️" },
   { id: "home", name: "Renting", icon: "🏠" },
   { id: "fraud", name: "Fraud & ID theft", icon: "🛡️" },
+  { id: "agree", name: "Agreements & e-sign", icon: "✍️" },
 ];
 
 // Your details, saved once on this phone and added to every letter.
@@ -42,7 +43,21 @@ const SRC = {
   idTheft: { name: "IdentityTheft.gov (FTC)", url: "https://www.identitytheft.gov/" },
   cfpbComplaint: { name: "CFPB: Submit a complaint", url: "https://www.consumerfinance.gov/complaint/" },
   lawHelp: { name: "LawHelp.org: free legal aid near you", url: "https://www.lawhelp.org/" },
+  ftcContractors: { name: "FTC: Hiring a contractor", url: "https://consumer.ftc.gov/articles/hiring-contractor" },
+  ftcCarBuy: { name: "FTC: Buying a used car from a private seller", url: "https://consumer.ftc.gov/articles/buying-used-car-private-seller" },
+  irsContractor: { name: "IRS: Independent contractor or employee?", url: "https://www.irs.gov/businesses/small-businesses-self-employed/independent-contractor-self-employed-or-employee" },
+  esign: { name: "FTC: Electronic signatures (E-SIGN Act overview)", url: "https://www.ftc.gov/legal-library/browse/statutes/electronic-signatures-global-national-commerce-act" },
 };
+
+// Agreements: two people sign them. They print as an agreement (not a letter),
+// and can be sent for e-signature with Premium.
+const AGREE_NOTE = "This is a simple general template, not legal advice. Rules differ by state; for anything large or unusual, have a lawyer look it over.";
+const SIGN_SEND = ["Tap \"Send for e-signature\" so both of you sign on your phones, or print two copies and both sign each one.", "Each person keeps a signed copy."];
+const OTHER = (label) => [
+  { id: "to", label, required: true },
+  { id: "toAddress", label: "Their address", type: "textarea", rows: 2, required: true },
+  { id: "toEmail", label: "Their email (to send it for e-signature)", inputMode: "email", skip: true },
+];
 
 // In each letter, x("field") gives what the person typed, or a highlighted blank.
 export const LETTERS = [
@@ -476,5 +491,202 @@ export const LETTERS = [
     sources: [SRC.idTheft],
   },
 ];
+
+LETTERS.push(
+  {
+    id: "service-agreement",
+    cat: "agree",
+    agreement: true,
+    icon: "🛠️",
+    title: "Service agreement (job or work order)",
+    keywords: "contract service agreement job work order customer contractor handyman repair estimate approve sign",
+    when: "You're doing a job for a customer (or hiring someone for one) and want the work, price and dates in writing, signed by both of you.",
+    caution: AGREE_NOTE,
+    fields: [
+      ...OTHER("Customer or other party's name"),
+      { id: "work", label: "The work to be done", type: "textarea", rows: 4, required: true, placeholder: "Replace the water heater with a 50-gallon gas unit, haul away the old one." },
+      { id: "where", label: "Job address", required: true },
+      { id: "price", label: "Total price", type: "money", required: true },
+      { id: "deposit", label: "Deposit due before work starts (optional)", type: "money" },
+      { id: "start", label: "Start date", type: "date", required: true },
+      { id: "finish", label: "Expected finish date", type: "date" },
+      { id: "warranty", label: "Warranty (optional)", placeholder: "90 days on labor" },
+    ],
+    subject: (x) => "Service Agreement",
+    body: (x, v) => [
+      `Work: ${x("name")} will do the following work for ${x("to")} at ${x("where")}:\n${x("work")}`,
+      `Price: The total price is ${x("price")}.${v.deposit ? ` A deposit of ${x("deposit")} is due before work starts, and the rest is due when the work is finished.` : " Payment is due when the work is finished."}`,
+      `Dates: Work will start on ${x("start")}${v.finish ? ` and is expected to be finished by ${x("finish")}` : ""}. Delays caused by weather, parts or changes requested by the customer may move these dates.`,
+      "Changes: Any change to the work or price must be agreed in writing (a text or email is fine) before it is done.",
+      v.warranty ? `Warranty: ${x("warranty")}.` : null,
+      "Either party may end this agreement in writing if the other does not keep to it. Work already done must be paid for.",
+    ],
+    send: SIGN_SEND,
+    tips: ["Some states give customers a few days to cancel jobs sold at their home. If that applies, add the cancellation notice your state requires."],
+    sources: [SRC.ftcContractors, SRC.esign],
+  },
+  {
+    id: "payment-plan",
+    cat: "agree",
+    agreement: true,
+    icon: "🗓️",
+    title: "Payment plan agreement",
+    keywords: "payment plan installments pay over time owe money customer agreement",
+    when: "Someone owes you (or you owe someone) money and you agree to pay it in parts over time.",
+    caution: AGREE_NOTE,
+    fields: [
+      ...OTHER("The other person's name"),
+      { id: "who", label: "Who is paying", type: "select", options: ["the other person pays me", "I pay the other person"], required: true },
+      { id: "total", label: "Total amount owed", type: "money", required: true },
+      { id: "forWhat", label: "What it's for", required: true, placeholder: "the roof repair finished on Dec 1" },
+      { id: "each", label: "Amount of each payment", type: "money", required: true },
+      { id: "how", label: "How often", type: "select", options: ["every week", "every two weeks", "every month"], required: true },
+      { id: "first", label: "First payment date", type: "date", required: true },
+      { id: "method", label: "How payments are made", placeholder: "Zelle to 214-555-0100" },
+    ],
+    subject: (x) => "Payment Plan Agreement",
+    body: (x, v) => {
+      const payer = v.who === "I pay the other person" ? x("name") : x("to");
+      const payee = v.who === "I pay the other person" ? x("to") : x("name");
+      return [
+        `Amount: ${payer} owes ${payee} a total of ${x("total")} for ${x("forWhat")}.`,
+        `Payments: ${payer} will pay ${x("each")} ${x("how")}, starting on ${x("first")}, until the full amount is paid${v.method ? `, by ${x("method")}` : ""}.`,
+        "Early payment: The balance can be paid off early at any time, with no extra charge.",
+        `Missed payments: If a payment is more than 10 days late, ${payee} may ask for the full remaining balance in writing.`,
+        `${payee} will give a written receipt or confirmation for each payment when asked.`,
+      ];
+    },
+    send: SIGN_SEND,
+    tips: ["Keep a record of every payment. Once it's paid in full, write \"Paid in full\" with the date on both copies."],
+    sources: [SRC.esign],
+  },
+  {
+    id: "bill-of-sale",
+    cat: "agree",
+    agreement: true,
+    icon: "🚗",
+    title: "Bill of sale (car or item)",
+    keywords: "bill of sale sell car vehicle item private sale as is buyer seller title",
+    when: "You're selling (or buying) a car or another item from a person, and want proof of the sale.",
+    caution: AGREE_NOTE + " For cars, your state's title transfer form is still needed.",
+    fields: [
+      ...OTHER("Buyer's name (or seller's, if you're buying)"),
+      { id: "role", label: "I am the", type: "select", options: ["seller", "buyer"], required: true },
+      { id: "item", label: "What's being sold", required: true, placeholder: "2015 Honda Civic, silver" },
+      { id: "vin", label: "VIN or serial number (optional)" },
+      { id: "miles", label: "Odometer miles (cars)", inputMode: "numeric" },
+      { id: "price", label: "Sale price", type: "money", required: true },
+      { id: "date", label: "Date of sale", type: "date", required: true },
+    ],
+    subject: (x) => "Bill of Sale",
+    body: (x, v) => {
+      const seller = v.role === "buyer" ? x("to") : x("name");
+      const buyer = v.role === "buyer" ? x("name") : x("to");
+      return [
+        `On ${x("date")}, ${seller} (seller) sold to ${buyer} (buyer) the following: ${x("item")}${v.vin ? `, VIN or serial number ${x("vin")}` : ""}${v.miles ? `, with ${x("miles")} miles on the odometer` : ""}.`,
+        `Price: The buyer paid ${x("price")}, and the seller confirms receiving it.`,
+        "As is: The item is sold as is, with no warranty, except that the seller confirms they own it and have the right to sell it, and that it is free of any loans or liens unless written here.",
+      ];
+    },
+    send: ["Both sign at the time of sale. The buyer keeps the original; the seller keeps a copy.", "For a car, also sign over the title and report the sale to your state's motor vehicle office."],
+    tips: ["Meet in a safe public place, and for cars, check the VIN on the title matches the car."],
+    sources: [SRC.ftcCarBuy],
+  },
+  {
+    id: "personal-loan",
+    cat: "agree",
+    agreement: true,
+    icon: "🤝",
+    title: "Personal loan agreement (IOU)",
+    keywords: "loan iou promissory note lend borrow money friend family",
+    when: "You're lending money to someone (or borrowing it) and want the amount and repayment in writing.",
+    caution: AGREE_NOTE,
+    fields: [
+      ...OTHER("The other person's name"),
+      { id: "role", label: "I am the", type: "select", options: ["lender", "borrower"], required: true },
+      { id: "amount", label: "Amount of the loan", type: "money", required: true },
+      { id: "interest", label: "Interest (optional)", placeholder: "none, or 5% a year" },
+      { id: "due", label: "Date it must be paid back by", type: "date", required: true },
+      { id: "plan", label: "How it will be paid back (optional)", placeholder: "$200 on the 1st of each month" },
+    ],
+    subject: (x) => "Personal Loan Agreement",
+    body: (x, v) => {
+      const lender = v.role === "borrower" ? x("to") : x("name");
+      const borrower = v.role === "borrower" ? x("name") : x("to");
+      return [
+        `Loan: ${lender} (lender) is lending ${borrower} (borrower) ${x("amount")}.`,
+        `Interest: ${v.interest ? x("interest") : "No interest will be charged."}`,
+        `Repayment: The borrower will pay back the full amount by ${x("due")}${v.plan ? `, as follows: ${x("plan")}` : ""}. The borrower may pay it back early at any time.`,
+        "The lender will confirm each payment in writing when asked, and will mark this agreement paid in full when it is.",
+      ];
+    },
+    send: SIGN_SEND,
+    tips: ["Some states cap how much interest can be charged. Keep any interest low or leave it out."],
+    sources: [SRC.esign],
+  },
+  {
+    id: "contractor-agreement",
+    cat: "agree",
+    agreement: true,
+    icon: "📋",
+    title: "Independent contractor agreement",
+    keywords: "independent contractor 1099 freelancer hire helper subcontractor agreement",
+    when: "You're hiring someone as an independent contractor (not an employee), or you're the contractor.",
+    caution: AGREE_NOTE + " Whether someone is a contractor or an employee depends on how the work is really done, not on this paper.",
+    fields: [
+      ...OTHER("Contractor's name (or the business, if you're the contractor)"),
+      { id: "role", label: "I am the", type: "select", options: ["business hiring", "contractor"], required: true },
+      { id: "work", label: "The work", type: "textarea", rows: 3, required: true },
+      { id: "pay", label: "Pay", required: true, placeholder: "$25 an hour, or $1,500 for the job" },
+      { id: "start", label: "Start date", type: "date", required: true },
+      { id: "end", label: "End date (optional)", type: "date" },
+    ],
+    subject: (x) => "Independent Contractor Agreement",
+    body: (x, v) => {
+      const biz = v.role === "contractor" ? x("to") : x("name");
+      const con = v.role === "contractor" ? x("name") : x("to");
+      return [
+        `Work: ${con} (contractor) will do the following for ${biz} (business): ${x("work")}`,
+        `Pay: ${x("pay")}. The contractor will send an invoice, and the business will pay within 15 days of receiving it.`,
+        `Dates: From ${x("start")}${v.end ? ` until ${x("end")}` : " until the work is done or either side ends this agreement in writing"}.`,
+        "Independent contractor: The contractor decides how and when to do the work, uses their own tools, and is responsible for their own taxes and insurance. The contractor is not an employee.",
+        "Confidential: The contractor will keep the business's customer and business information private.",
+      ];
+    },
+    send: SIGN_SEND,
+    tips: ["If you pay a contractor $600 or more in a year, you may need to file a Form 1099 for them."],
+    sources: [SRC.irsContractor],
+  },
+  {
+    id: "roommate-agreement",
+    cat: "agree",
+    agreement: true,
+    icon: "🛋️",
+    title: "Roommate agreement",
+    keywords: "roommate rent split bills house rules agreement",
+    when: "You share a home and want rent, bills and house rules in writing.",
+    caution: AGREE_NOTE + " This is between roommates; it doesn't change your lease with the landlord.",
+    fields: [
+      ...OTHER("Roommate's name"),
+      { id: "home", label: "Home address", required: true },
+      { id: "myRent", label: "My share of rent", type: "money", required: true },
+      { id: "theirRent", label: "Their share of rent", type: "money", required: true },
+      { id: "bills", label: "How bills are split", required: true, placeholder: "electric, water and internet split 50/50" },
+      { id: "rules", label: "House rules (optional)", type: "textarea", rows: 3, placeholder: "Quiet after 10 PM on weeknights. Guests staying more than 3 nights need an OK." },
+      { id: "notice", label: "Notice to move out", placeholder: "30 days" , required: true },
+    ],
+    subject: (x) => "Roommate Agreement",
+    body: (x, v) => [
+      `Home: ${x("name")} and ${x("to")} share the home at ${x("home")}.`,
+      `Rent: ${x("name")} pays ${x("myRent")} and ${x("to")} pays ${x("theirRent")} of the rent each month, on time.`,
+      `Bills: ${x("bills")}.`,
+      v.rules ? `House rules: ${x("rules")}` : null,
+      `Moving out: Either roommate will give ${x("notice")} written notice before moving out, and will pay their share until then.`,
+    ],
+    send: SIGN_SEND,
+    tips: ["Take dated photos of the home when you move in, and keep receipts for shared bills."],
+    sources: [SRC.lawHelp],
+  },
+);
 
 export const byId = Object.fromEntries(LETTERS.map((l) => [l.id, l]));

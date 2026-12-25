@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Review and sign</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:#0f172a; background:#f1f5f9; }
+  main { max-width:680px; margin:auto; padding:16px; }
+  .card { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:18px; margin-bottom:14px; }
+  .doc { white-space:pre-wrap; font-family:Georgia,serif; font-size:15px; line-height:1.6; }
+  h1 { font-size:20px; margin:0 0 6px; } .mute { color:#64748b; font-size:14px; }
+  label { display:block; font-weight:600; margin:12px 0 4px; }
+  input[type=text] { width:100%; padding:12px; border:1px solid #cbd5e1; border-radius:10px; font:inherit; }
+  canvas { width:100%; height:160px; border:2px dashed #94a3b8; border-radius:10px; background:#fff; touch-action:none; display:block; }
+  .row { display:flex; gap:10px; align-items:flex-start; margin-top:12px; }
+  .row input { width:22px; height:22px; margin-top:2px; }
+  button { border:0; border-radius:10px; padding:14px; font:inherit; font-weight:800; cursor:pointer; background:#1e40af; color:#fff; width:100%; margin-top:14px; }
+  button.link { background:none; color:#1e40af; width:auto; padding:6px 0; margin:0; font-weight:600; }
+  button:disabled { opacity:.6; }
+  .msg { color:#b91c1c; font-size:14px; margin-top:8px; }
+  .sig { border-top:1px solid #e2e8f0; padding-top:10px; margin-top:10px; }
+  .sig img { max-height:70px; display:block; }
+  .done { background:#dcfce7; color:#14532d; border-radius:10px; padding:10px 12px; font-weight:700; }
+  @media print { .noprint { display:none !important; } body { background:#fff; } .card { border:0; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="card"><div id="top"><p>Loading…</p></div></div>
+  <div class="card"><div class="doc" id="doc"></div></div>
+  <div class="card" id="sigs"></div>
+  <div class="card noprint" id="signCard" hidden>
+    <h1>Sign</h1>
+    <label for="typed">Type your full name</label><input id="typed" type="text" autocomplete="name" maxlength="120">
+    <label>Draw your signature <button class="link" id="clear" type="button">Clear</button></label>
+    <canvas id="pad"></canvas>
+    <div class="row"><input id="agree" type="checkbox"><label for="agree" style="margin:0;font-weight:400">I have read this and I agree to sign it electronically. My electronic signature is the same as my handwritten signature.</label></div>
+    <button id="sign">Sign</button>
+    <div class="msg" id="msg"></div>
+  </div>
+  <p class="mute noprint" style="text-align:center">Signed with <a href="/" target="_blank" rel="noopener">My Letter Helper</a>, a CashCow app · <a href="#" onclick="window.print();return false">Print or save as PDF</a></p>
+</main>
+<script>
+  const API = "https://cashcow-reviews-api.onrender.com/api/sign/doc";
+  const token = new URLSearchParams(location.search).get("t") || "";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; };
+  const when = (iso) => new Date(iso).toLocaleString();
+
+  function paint(d) {
+    document.title = d.title;
+    $("top").innerHTML = `<h1>${esc(d.title)}</h1>` + (d.status === "completed"
+      ? `<div class="done">✓ Signed by everyone on ${esc(when(d.completed_at))}</div>`
+      : `<p class="mute">${d.you_signed ? "You signed. Waiting for the others." : "Please read it, then sign at the bottom."}</p>`);
+    $("doc").textContent = d.body;
+    $("sigs").innerHTML = `<h1 style="font-size:17px">Signatures</h1>` + d.parties.map(p => `<div class="sig">
+      <b>${esc(p.name)}</b> ${p.signed_at ? `· signed ${esc(when(p.signed_at))}` : `<span class="mute">· not signed yet</span>`}
+      ${p.signature ? `<img src="${esc(p.signature)}" alt="Signature of ${esc(p.name)}"><span class="mute">Typed name: ${esc(p.typed_name)}</span>` : ""}</div>`).join("")
+      + `<p class="mute" style="font-size:12px;margin-top:12px">Document fingerprint (SHA-256): ${esc(d.body_hash)}</p>`;
+    $("signCard").hidden = d.you_signed || d.status !== "sent";
+    if (!$("signCard").hidden && !$("typed").value) $("typed").value = d.parties[d.you].name || "";
+    setTimeout(sizePad, 0);
+  }
+
+  async function load() {
+    const r = await fetch(`${API}/${encodeURIComponent(token)}`); const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("top").innerHTML = `<p>${esc(d.detail || "This signing link isn't valid.")}</p>`; return; }
+    paint(d);
+  }
+
+  // Signature pad
+  const pad = $("pad"), ctx = pad.getContext("2d"); let drawing = false, drew = false;
+  function sizePad() { const r = pad.getBoundingClientRect(); if (!r.width) return; const ratio = window.devicePixelRatio || 1;
+    pad.width = r.width * ratio; pad.height = r.height * ratio; ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.strokeStyle = "#0f172a"; drew = false; }
+  const pos = (e) => { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  pad.addEventListener("pointerdown", (e) => { drawing = true; pad.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); });
+  pad.addEventListener("pointermove", (e) => { if (!drawing) return; ctx.lineTo(...pos(e)); ctx.stroke(); drew = true; });
+  ["pointerup", "pointercancel"].forEach(t => pad.addEventListener(t, () => drawing = false));
+  $("clear").onclick = () => sizePad();
+  window.addEventListener("resize", () => { if (!drew) sizePad(); });
+
+  $("sign").onclick = async () => {
+    $("msg").textContent = "";
+    if ($("typed").value.trim().length < 2) return $("msg").textContent = "Type your full name.";
+    if (!drew) return $("msg").textContent = "Draw your signature in the box.";
+    if (!$("agree").checked) return $("msg").textContent = "Tick the box to agree.";
+    // Shrink the drawing before sending.
+    const small = document.createElement("canvas"); small.width = 500; small.height = 160;
+    small.getContext("2d").drawImage(pad, 0, 0, 500, 160);
+    $("sign").disabled = true;
+    const r = await fetch(`${API}/${encodeURIComponent(token)}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ typed_name: $("typed").value, signature: small.toDataURL("image/png"), agree: true }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("msg").textContent = d.detail || "Couldn't sign. Try again."; $("sign").disabled = false; return; }
+    paint(d); window.scrollTo(0, 0);
+  };
+  load();
+</script>
+</body>
+</html>

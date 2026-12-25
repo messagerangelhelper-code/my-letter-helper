@@ -8,6 +8,9 @@ import Premium from "./Premium.jsx";
 import Account from "./Account.jsx";
 import { supabase } from "./account.js";
 import { isPremium, checkPremiumOnce, syncAccount } from "./premium.js";
+import { currentToken } from "./account.js";
+
+const SIGN_API = "https://cashcow-reviews-api.onrender.com/api/sign";
 
 const STOP = new Set(["a", "an", "the", "to", "for", "my", "i", "me", "of", "and", "or", "on", "in", "how", "do", "can", "letter", "write", "want", "need", "about", "with", "get", "is", "it"]);
 
@@ -112,6 +115,85 @@ async function copyText(text) {
   }
 }
 
+function SignBox({ letter, text, subject, values, profile, premium, goPremium, say }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState(values.toEmail || "");
+  const [both, setBoth] = useState(true);
+  const [result, setResult] = useState(null);
+  const [err, setErr] = useState("");
+  async function send() {
+    setErr("");
+    if (!premium) return goPremium();
+    if (!email.includes("@")) return setErr("Add their email.");
+    const token = await currentToken();
+    if (!token) return setErr("Sign in to your CashCow account first (Account, at the top).");
+    setBusy(true);
+    try {
+      const r = await fetch(`${SIGN_API}/requests`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ title: subject, body: text, sender_name: profile.name || "Me", signer_name: values.to || "Other party", signer_email: email, sender_signs: both }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || "Couldn't send it. Try again.");
+      setResult(d);
+      say("Sent for e-signature.");
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  }
+  if (!open) return (
+    <button type="button" className="btn-primary wide" onClick={() => (premium ? setOpen(true) : goPremium())}>
+      ✍️ Send for e-signature{!premium && <span className="pill-premium">Premium</span>}
+    </button>
+  );
+  if (result) return (
+    <div className="callout">
+      <strong>Sent ✓</strong> We emailed {values.to || "them"} a link to sign. You'll both get the signed copy by email.
+      {result.your_link && <p><a className="btn-primary" href={result.your_link} target="_blank" rel="noopener noreferrer">Sign it yourself now</a></p>}
+    </div>
+  );
+  return (
+    <div className="callout">
+      <strong>Send for e-signature</strong>
+      <label className="label small" htmlFor="sign-email">{values.to || "Their"} email</label>
+      <input id="sign-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <label className="small" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+        <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /> I'm signing it too
+      </label>
+      {err && <p className="small" style={{ color: "#b91c1c" }}>{err}</p>}
+      <button type="button" className="btn-primary wide" disabled={busy} onClick={send}>{busy ? "Sending…" : "Send it"}</button>
+    </div>
+  );
+}
+
+function Signatures() {
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    (async () => {
+      const token = await currentToken();
+      if (!token) return setList([]);
+      const r = await fetch(`${SIGN_API}/requests`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+      const d = r && r.ok ? await r.json() : { requests: [] };
+      setList(d.requests || []);
+    })();
+  }, []);
+  if (!list || !list.length) return null;
+  return (
+    <section className="card">
+      <h2>✍️ E-signatures</h2>
+      <ul className="plain">
+        {list.map((r) => {
+          const me = r.parties.find((p) => p.role === "sender");
+          return (
+            <li key={r.id}>
+              <strong>{r.title}</strong> · {r.status === "completed" ? "Signed by everyone ✓" : "Waiting for " + r.parties.filter((p) => !p.signed_at).map((p) => p.name).join(" and ")}
+              {me && me.link && <> · <a href={me.link} target="_blank" rel="noopener noreferrer">{me.signed_at ? "View" : "Sign now"}</a></>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function LetterView({ letter, data, update, premium, goPremium, editingKey, setEditingKey, onBack, say }) {
   const letterRef = useRef(null);
   const values = data.drafts[letter.id] || {};
@@ -195,6 +277,9 @@ function LetterView({ letter, data, update, premium, goPremium, editingKey, setE
           </button>
         </div>
         <p className="muted small">"Print or PDF" opens your phone's print screen. Choose "Save as PDF" there to keep a copy.</p>
+        {letter.agreement && (blanks === 0
+          ? <SignBox letter={letter} text={text} subject={built.subject} values={values} profile={data.profile} premium={premium} goPremium={goPremium} say={say} />
+          : <p className="muted small">Fill in the blanks to send it for e-signature.</p>)}
       </section>
 
       <section className="card">
@@ -234,6 +319,7 @@ function SavedView({ data, update, onOpen, onBack }) {
         <h1>My Letters</h1>
         <p className="muted small">Saved on this phone. Mark a letter as sent and we'll remind you here when it's time to follow up.</p>
       </section>
+      <Signatures />
       {data.saved.length === 0 && <p className="empty">No saved letters yet. Open a letter and tap Save.</p>}
       <ul className="saved-list">
         {data.saved.map((s) => {

@@ -12,8 +12,8 @@ const RECHECK_MS = 3 * 24 * 60 * 60 * 1000;
 // CashCow All Access: Premium in every CashCow app, including ScamShield Premium.
 // Needs a signed-in CashCow account, so it can unlock every app you sign in to.
 export const ALL_ACCESS = [
-  { id: "rent", label: "Monthly", price: "$29", per: "/month" },
-  { id: "lease", label: "Yearly", price: "$249", per: "/year", note: "Save 28%" },
+  { id: "rent", label: "Monthly", price: "$34.99", per: "/month" },
+  { id: "lease", label: "Yearly", price: "$299", per: "/year", note: "Save 29%" },
   { id: "buy", label: "Lifetime", price: "$499", per: "one time", note: "Pay once" },
 ];
 
@@ -27,9 +27,10 @@ export const PREMIUM_FEATURES = [
   "My Letters: save every letter you write, ready to reprint or resend",
   "Track the date you sent each one",
   "Follow-up reminders, so you know when to check back if they haven't answered",
+  "Send agreements for e-signature: both of you sign on your phones, with a signed copy emailed to each",
 ];
 
-export const PREMIUM_THANKS = "My Letters, sent dates and follow-up reminders are unlocked.";
+export const PREMIUM_THANKS = "My Letters, sent dates, follow-up reminders and e-signatures are unlocked.";
 export const PREMIUM_FREE_NOTE = "Every letter, with its tips and sources, stays free. Premium adds:";
 
 function read() {
